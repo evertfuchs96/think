@@ -1,0 +1,80 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Keep in mind">
+<link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><title>Keep in mind</title>
+<style>
+:root{--bg:#eef3f3;--card:#fff;--ink:#14282e;--mu:#5d7378;--acc:#0f6b72;--on:#fff;--rose:#f6ddd3;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0b181c;--card:#14272d;--ink:#e8f3f2;--mu:#94aeb1;--acc:#62c6c4;--on:#08191c;--rose:#4a2f29;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 16px 150px}
+h1{font:700 2rem ui-rounded,system-ui;margin:0 0 12px}h2{font-size:1rem;margin:22px 0 8px;color:var(--mu)}
+input,textarea,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid #8884;border-radius:12px;padding:10px 12px}
+input,textarea,select{width:100%;margin-top:8px}textarea{min-height:90px}
+.card{background:var(--card);border-radius:16px;padding:12px 14px;margin-top:8px;overflow-wrap:anywhere}.hot{background:var(--rose)}
+.card small{color:var(--mu)}.done p{text-decoration:line-through;opacity:.6}.card p{margin:0 0 4px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.row button{flex:1}
+.on,.pri{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:700}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0;padding:10px 0;font-size:14px}
+#add{position:fixed;right:16px;bottom:calc(74px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;font-size:30px;padding:0;box-shadow:0 4px 14px #0005}
+dialog{width:100%;max-width:34rem;margin:auto auto 0;border:0;border-radius:22px 22px 0 0;background:var(--bg);color:var(--ink);padding:16px 16px calc(16px + env(safe-area-inset-bottom))}dialog::backdrop{background:#0008}
+</style></head><body><main id="m"></main><button id="add" class="pri" aria-label="New note">+</button><nav id="nav"></nav><dialog id="dlg"></dialog>
+<script>
+const KEY='keepinmind',$=i=>document.getElementById(i);
+const TYPES=['Plan','Idea','On her mind','Study','Gift','Date idea','Important date','Likes & details'];
+let D={notes:[],areas:[],weeks:[],backup:0},tab='Today',filter='All',q='',broken=false;
+try{const s=localStorage.getItem(KEY);if(s)D={...D,...JSON.parse(s)}}catch(e){broken=true}
+const save=()=>{if(broken)return alert('Saved data could not be read, so nothing will be overwritten.');try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){alert('Could not save. Export a backup now.')}};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const iso=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const monday=()=>{const d=new Date();d.setDate(d.getDate()-(d.getDay()+6)%7);return iso(d)};
+function el(t,a={},...k){const e=document.createElement(t);Object.assign(e,a);e.append(...k.filter(Boolean));return e}
+const B=(t,f,c='')=>el('button',{textContent:t,onclick:f,className:c});
+const commit=()=>{save();render()};
+// yearly items move to their next occurrence
+function due(n){if(!n.date||!n.yearly)return n.date||'';const t=iso();let y=+t.slice(0,4),d=y+n.date.slice(4);return d<t?(y+1)+n.date.slice(4):d}
+const nice=d=>new Date(d+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+function card(n){const d=due(n),soon=d&&!n.done&&d<=iso(new Date(Date.now()+14*864e5));
+return el('div',{className:'card'+(soon?' hot':'')+(n.done?' done':'')},el('p',{textContent:n.text}),
+el('small',{textContent:[n.cat,n.who,d&&nice(d),n.yearly&&'every year'].filter(Boolean).join(' · ')}),
+el('div',{className:'row'},B(n.done?'Reopen':'Done',()=>{n.done=!n.done;commit()}),B('Edit',()=>edit(n)),d&&B('Calendar',()=>cal(n))))}
+function edit(n){const x=n||{text:'',cat:'Plan',who:'Us',date:''},dl=$('dlg');
+const text=el('textarea',{value:x.text,placeholder:'What did she say, or what did you plan together?'});
+const sel=(o,v)=>{const s=el('select',{},...o.map(t=>el('option',{textContent:t})));s.value=v;return s};
+const cat=sel(TYPES,x.cat),who=sel(['Us','Her','Me'],x.who||'Her'),date=el('input',{type:'date',value:x.date||''}),yr=el('input',{type:'checkbox',checked:!!x.yearly});yr.style.width='auto';
+dl.replaceChildren(text,cat,who,date,el('label',{},yr,' Repeats every year'),
+el('div',{className:'row'},B('Cancel',()=>dl.close()),n&&B('Delete',e=>{const b=e.target;if(b.textContent==='Delete')return b.textContent='Tap again';D.notes=D.notes.filter(a=>a!==n);dl.close();commit()}),
+B('Save',()=>{if(!text.value.trim())return text.focus();const v={text:text.value.trim(),cat:cat.value,who:who.value,date:date.value,yearly:yr.checked};if(n)Object.assign(n,v);else D.notes.push({id:uid(),done:false,made:Date.now(),...v});dl.close();commit()},'pri')));
+dl.showModal();text.focus()}
+function share(name,data,type){const f=new File([data],name,{type});
+if(navigator.canShare&&navigator.canShare({files:[f]}))return navigator.share({files:[f]}).then(()=>true,()=>false);
+el('a',{href:URL.createObjectURL(f),download:name}).click();return Promise.resolve(true)}
+function cal(n){const t=n.text.replace(/\\/g,'\\\\').replace(/[,;]/g,'\\$&').replace(/\n/g,'\\n');
+share('reminder.ics',['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//kim//EN','BEGIN:VEVENT','UID:'+n.id,'DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART;VALUE=DATE:'+due(n).replace(/-/g,''),n.yearly?'RRULE:FREQ=YEARLY':'','SUMMARY:'+t,'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Reminder','TRIGGER:-PT15H','END:VALARM','END:VEVENT','END:VCALENDAR'].filter(Boolean).join('\r\n'),'text/calendar')}
+function restore(e){const f=e.target.files[0];if(!f)return;f.text().then(s=>{const j=JSON.parse(s);if(!Array.isArray(j.notes))throw 0;
+for(const k of['notes','areas','weeks']){const m=new Map(D[k].map(a=>[a.id,a]));for(const a of j[k]||[])m.set(a.id,a);D[k]=[...m.values()]}commit();alert('Imported.')}).catch(()=>alert('That is not a Keep in mind backup.'))}
+const views={
+Today(m){const open=D.notes.filter(n=>!n.done),up=open.filter(n=>due(n)&&due(n)<=iso(new Date(Date.now()+14*864e5))).sort((a,b)=>due(a).localeCompare(due(b)));
+m.append(el('h2',{textContent:'Next two weeks'}),...(up.length?up.map(card):[el('div',{className:'card',textContent:'Nothing dated. Tap + when something comes up.'})]));
+const old=open.filter(n=>!n.date);if(old.length)m.append(el('h2',{textContent:'Remember this?'}),card(old[Math.floor(Date.now()/864e5)%old.length]));
+if(!D.backup||Date.now()-D.backup>14*864e5)m.append(el('h2',{textContent:'Safety'}),el('div',{className:'card'},el('p',{textContent:'No recent backup.'}),B('Go to backup',()=>{tab='More';render()})))},
+Notes(m){const s=el('input',{type:'search',placeholder:'Search',value:q}),list=el('div');
+const fill=()=>list.replaceChildren(...D.notes.filter(n=>(filter==='Done'?n.done:!n.done&&(filter==='All'||n.cat===filter))&&n.text.toLowerCase().includes(q.toLowerCase())).sort((a,b)=>b.made-a.made).map(card));
+s.oninput=()=>{q=s.value;fill()};m.append(s,el('div',{className:'row'},...['All',...TYPES,'Done'].map(c=>B(c,()=>{filter=c;render()},c===filter?'on':''))),list);fill()},
+Home(m){const i=el('input',{placeholder:'New household area, then Return'});i.onchange=()=>{if(i.value.trim()){D.areas.push({id:uid(),name:i.value.trim(),owner:'Open'});commit()}};m.append(i);
+for(const a of D.areas){const next=el('input',{value:a.next||'',placeholder:'Next thing I see that needs doing'});next.onchange=()=>{a.next=next.value;save()};
+m.append(el('div',{className:'card'+(a.owner==='Mine'&&!(Date.now()-a.last<14*864e5)?' hot':'')},el('b',{textContent:a.name}),el('small',{textContent:a.last?' · handled '+nice(iso(new Date(a.last))):''}),
+el('div',{className:'row'},...['Open','Mine','Hers','Together'].map(o=>B(o,()=>{a.owner=o;commit()},a.owner===o?'on':''))),a.owner==='Mine'&&next,
+el('div',{className:'row'},a.owner==='Mine'&&B('Handled today',()=>{a.last=Date.now();a.next='';commit()}),B('Remove',e=>{const b=e.target;if(b.textContent==='Remove')return b.textContent='Tap again';D.areas=D.areas.filter(x=>x!==a);commit()}))))}},
+Week(m){const k=monday(),w=D.weeks.find(x=>x.id===k)||{id:k},last=D.weeks.filter(x=>x.id<k).sort((a,b)=>b.id.localeCompare(a.id))[0];
+if(last&&last.plan)m.append(el('div',{className:'card hot',textContent:'Last week you planned: '+last.plan}));
+for(const[f,l]of[['next','What’s coming up for her this week?'],['noticed','What did I notice without being told?'],['plan','What will I take care of before she has to ask?']]){
+const t=el('textarea',{value:w[f]||''});t.oninput=()=>{w[f]=t.value;if(!D.weeks.includes(w))D.weeks.push(w);save()};m.append(el('h2',{textContent:l}),t)}},
+More(m){const f=el('input',{type:'file',accept:'.json,application/json',onchange:restore});
+m.append(el('h2',{textContent:'Backup (save it to Files or iCloud Drive)'}),B('Export backup',()=>share('keepinmind-'+iso()+'.json',JSON.stringify(D),'application/json').then(ok=>{if(ok){D.backup=Date.now();commit()}}),'pri'),el('h2',{textContent:'Import a backup'}),f)}};
+function render(){const m=$('m');m.replaceChildren(el('h1',{textContent:tab==='Today'?'Keep in mind ✦':tab}));views[tab](m);
+$('nav').replaceChildren(...Object.keys(views).map(v=>B(v,()=>{tab=v;render();scrollTo(0,0)},v===tab?'on':'')))}
+$('add').onclick=()=>edit();render();
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
